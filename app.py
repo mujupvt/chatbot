@@ -1,7 +1,10 @@
+
 import os
+import time
 import streamlit as st
 from dotenv import load_dotenv
 from google import genai
+from google.genai import types
 
 # ============================================================
 # 1. LOAD ENVIRONMENT VARIABLES
@@ -11,23 +14,8 @@ load_dotenv()
 
 api_key = os.getenv("GEMINI_API_KEY")
 
-if not api_key:
-    st.set_page_config(
-        page_title="Mitra AI",
-        page_icon="🤖",
-        layout="centered",
-    )
-    st.error("GEMINI_API_KEY is not configured.")
-    st.stop()
-
 # ============================================================
-# 2. GEMINI CLIENT
-# ============================================================
-
-client = genai.Client(api_key=api_key)
-
-# ============================================================
-# 3. PAGE CONFIGURATION
+# 2. PAGE CONFIGURATION
 # ============================================================
 
 st.set_page_config(
@@ -37,14 +25,41 @@ st.set_page_config(
 )
 
 # ============================================================
-# 4. CUSTOM CSS
+# 3. API KEY CHECK
+# ============================================================
+
+if not api_key:
+    st.error("GEMINI_API_KEY is not configured.")
+    st.info("Please add your Gemini API key to the .env file.")
+    st.stop()
+
+# ============================================================
+# 4. GEMINI CLIENT WITH RETRY
+# ============================================================
+
+retry_options = types.HttpRetryOptions(
+    attempts=5,
+    initial_delay=2.0,
+    max_delay=30.0,
+    http_status_codes=[408, 429, 500, 502, 503, 504],
+)
+
+client = genai.Client(
+    api_key=api_key,
+    http_options=types.HttpOptions(
+        retry_options=retry_options,
+    ),
+)
+
+MODEL_NAME = "gemini-3.6-flash"
+
+# ============================================================
+# 5. CUSTOM CSS
 # ============================================================
 
 st.markdown(
     """
     <style>
-    /* MAIN PAGE */
-
     .stApp {
         background: linear-gradient(
             180deg,
@@ -61,23 +76,19 @@ st.markdown(
         padding-bottom: 130px;
     }
 
-    /* HEADER */
-
     .mitra-title {
         text-align: center;
         font-size: 38px;
         font-weight: 700;
         color: #f1f5f9;
-        margin-top: 0;
         margin-bottom: 25px;
     }
 
     .created-text {
         text-align: center;
         font-size: 15px;
-        font-weight: 400;
         color: #d5dce7;
-        margin-bottom: 20px;
+        margin-bottom: 15px;
     }
 
     .creator-name {
@@ -85,26 +96,16 @@ st.markdown(
         font-size: 40px;
         font-weight: 700;
         color: #dce4ef;
-        margin-bottom: 65px;
+        margin-bottom: 40px;
     }
 
     .student-text {
         text-align: center;
-        font-size: 31px;
+        font-size: 25px;
         font-weight: 600;
         color: #dce4ef;
-        margin-bottom: 65px;
+        margin-bottom: 40px;
     }
-
-    .college-text {
-        text-align: center;
-        font-size: 31px;
-        font-weight: 600;
-        color: #dce4ef;
-        margin-bottom: 45px;
-    }
-
-    /* CHAT MESSAGES */
 
     [data-testid="stChatMessage"] {
         border-radius: 12px;
@@ -129,8 +130,6 @@ st.markdown(
         font-size: 15px;
         line-height: 1.6;
     }
-
-    /* CHAT INPUT */
 
     [data-testid="stChatInput"] {
         background: #0d1017;
@@ -161,8 +160,6 @@ st.markdown(
         box-shadow: 0 0 0 1px #ff3943;
     }
 
-    /* SEND BUTTON */
-
     [data-testid="stChatInput"] button {
         background: #454752 !important;
         border-radius: 8px;
@@ -171,8 +168,6 @@ st.markdown(
     [data-testid="stChatInput"] button:hover {
         background: #5a5c68 !important;
     }
-
-    /* SCROLLBAR */
 
     ::-webkit-scrollbar {
         width: 7px;
@@ -187,8 +182,6 @@ st.markdown(
         border-radius: 10px;
     }
 
-    /* MOBILE RESPONSIVE */
-
     @media (max-width: 600px) {
         .block-container {
             padding-left: 15px;
@@ -200,22 +193,13 @@ st.markdown(
             font-size: 30px;
         }
 
-        .created-text {
-            font-size: 14px;
-        }
-
         .creator-name {
             font-size: 32px;
-            margin-bottom: 40px;
+            margin-bottom: 30px;
         }
 
         .student-text {
-            font-size: 23px;
-            margin-bottom: 40px;
-        }
-
-        .college-text {
-            font-size: 22px;
+            font-size: 20px;
             margin-bottom: 30px;
         }
 
@@ -229,13 +213,11 @@ st.markdown(
 )
 
 # ============================================================
-# 5. HEADER
+# 6. HEADER
 # ============================================================
 
 st.markdown(
     """
-    <div class="mitra-title"></div>
-
     <div class="mitra-title">
         🤖 Mitra AI
     </div>
@@ -249,21 +231,21 @@ st.markdown(
     </div>
 
     <div class="student-text">
-        Data Science Student , GTEC Kuthuparamba
+        Data Science Student, GTEC Kuthuparamba
     </div>
     """,
     unsafe_allow_html=True,
 )
 
 # ============================================================
-# 6. INITIALIZE CHAT HISTORY
+# 7. CHAT HISTORY
 # ============================================================
 
 if "messages" not in st.session_state:
     st.session_state.messages = []
 
 # ============================================================
-# 7. DISPLAY OLD MESSAGES
+# 8. DISPLAY OLD MESSAGES
 # ============================================================
 
 for message in st.session_state.messages:
@@ -271,22 +253,18 @@ for message in st.session_state.messages:
         st.markdown(message["content"])
 
 # ============================================================
-# 8. CHAT INPUT
+# 9. CHAT INPUT
 # ============================================================
 
 user_input = st.chat_input(
-    "Ask Helper AI something..."
+    "Ask Mitra AI something..."
 )
 
 # ============================================================
-# 9. HANDLE USER MESSAGE
+# 10. HANDLE USER MESSAGE
 # ============================================================
 
 if user_input:
-
-    # Display user message
-    with st.chat_message("user"):
-        st.markdown(user_input)
 
     # Save user message
     st.session_state.messages.append(
@@ -296,26 +274,82 @@ if user_input:
         }
     )
 
-    # Generate Gemini response
-    try:
-        with st.chat_message("assistant"):
-            with st.spinner("Mitra AI is thinking..."):
+    # Display user message
+    with st.chat_message("user"):
+        st.markdown(user_input)
+
+    # Prepare conversation history
+    conversation = []
+
+    for message in st.session_state.messages:
+        role = "user" if message["role"] == "user" else "model"
+
+        conversation.append(
+            {
+                "role": role,
+                "parts": [
+                    {
+                        "text": message["content"],
+                    }
+                ],
+            }
+        )
+
+    # Generate AI response
+    with st.chat_message("assistant"):
+
+        with st.spinner("Mitra AI is thinking..."):
+
+            try:
                 response = client.models.generate_content(
-                    model="gemini-3.6-flash",
-                    contents=user_input,
+                    model=MODEL_NAME,
+                    contents=conversation,
+                    config=types.GenerateContentConfig(
+                        system_instruction=(
+                            "You are Mitra AI, a helpful and friendly AI assistant. "
+                            "Answer clearly and accurately. "
+                            "You can understand Malayalam and English. "
+                            "If the user asks in Malayalam, reply in Malayalam. "
+                            "Explain technical topics in simple language."
+                        ),
+                    ),
                 )
 
-                reply = response.text or "No response received."
+                reply = response.text
 
-            st.markdown(reply)
+                if not reply:
+                    reply = "No response received. Please try again."
 
-    except Exception as e:
-        reply = f"Error: {e}"
+                st.markdown(reply)
 
-        with st.chat_message("assistant"):
-            st.error(reply)
+            except Exception as e:
 
-    # Save AI response
+                error_message = str(e)
+
+                if "503" in error_message:
+                    reply = (
+                        "Mitra AI server is temporarily busy. "
+                        "Please wait a little and try again."
+                    )
+
+                elif "429" in error_message:
+                    reply = (
+                        "API rate limit reached. "
+                        "Please wait before sending another message."
+                    )
+
+                elif "API_KEY_INVALID" in error_message:
+                    reply = (
+                        "Invalid Gemini API key. "
+                        "Please check your .env file."
+                    )
+
+                else:
+                    reply = f"An error occurred: {error_message}"
+
+                st.error(reply)
+
+    # Save assistant response
     st.session_state.messages.append(
         {
             "role": "assistant",
